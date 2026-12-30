@@ -1,0 +1,86 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchestrator</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef2f3;--card:#fff;--ink:#17262b;--line:#b9c7cb;--act:#0f6b63;--on:#fff;--warn:#a13d12}
+@media(prefers-color-scheme:dark){:root{--bg:#10191c;--card:#19262a;--ink:#e3eeef;--line:#3b5056;--act:#62c9bd;--on:#0b1a18;--warn:#ffab80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Sarabun","Noto Sans Thai",sans-serif}
+main{max-width:760px;margin:auto;padding:16px}h1{margin:0;font-size:1.5rem}
+section{background:var(--card);border-left:5px solid var(--act);padding:12px 14px;margin:14px 0}h2{font-size:1.1rem;margin:0 0 6px}
+label{display:block;margin-top:8px}input,textarea,select{width:100%;font:inherit;padding:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+input[type=checkbox]{width:auto;margin-right:8px}
+button{font:inherit;padding:8px 14px;margin:8px 6px 0 0;border:0;border-radius:4px;background:var(--act);color:var(--on)}
+#msg{position:sticky;top:0;background:var(--card);color:var(--warn);padding:4px 16px}#msg:empty{display:none}
+li{margin-bottom:6px}
+</style></head><body><div id="msg" role="status"></div><main>
+<h1>Orchestrator</h1>
+<section><h2>โปรเจกต์</h2><select id="proj"></select>
+<input id="newname" placeholder="ชื่อโปรเจกต์ใหม่"><button id="add">สร้างโปรเจกต์</button></section>
+<div id="work">
+<section><h2>สมุดกลาง (บันทึกเองตอนพิมพ์)</h2><div id="fields"></div></section>
+<section><h2>สั่งงานและส่งต่อ</h2>
+<label>อยากได้อะไร<textarea id="task" rows="3"></textarea></label>
+<label><input type="checkbox" id="code" checked>แนบโค้ดตัวที่ใช้ได้ล่าสุด</label>
+<label><input type="checkbox" id="priv">แนบข้อมูลส่วนตัว</label>
+<button id="make">ดูข้อความก่อนส่ง</button><button id="copy">คัดลอก</button>
+<textarea id="out" rows="8" readonly></textarea></section>
+<section><h2>โค้ดตัวที่ใช้ได้</h2>
+<p>ลองแล้วใช้ได้จริง ค่อยเก็บที่นี่</p>
+<input id="fname" placeholder="ชื่อไฟล์ เช่น index.html"><textarea id="src" rows="5" placeholder="วางโค้ดทั้งไฟล์"></textarea>
+<button id="keep">ใช้ได้ เก็บเป็นตัวจริง</button><ul id="vers"></ul></section>
+</div>
+<section><h2>สำรองและย้ายเครื่อง</h2>
+<p>ไฟล์สำรองมีข้อมูลส่วนตัวด้วย และยังไม่ได้ล็อกรหัส เก็บไว้ในที่ของคุณเองเท่านั้น</p>
+<button id="exp">ส่งออกทุกโปรเจกต์</button><label>นำเข้าไฟล์สำรอง<input type="file" id="imp" accept=".json"></label></section>
+</main><script>
+const KEY='orch1',$=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
+const FIELDS=[['goal','เป้าหมาย'],['now','ตอนนี้ถึงไหน'],['names','ทะเบียนชื่อ (ชื่อ = ทำอะไร)'],['issues','ปัญหาค้าง และวิธีที่ลองแล้ว'],['dont','สิ่งที่ห้ามทำ'],['words','พจนานุกรมของฉัน'],['secret','ข้อมูลส่วนตัว (ไม่ส่ง ถ้าไม่ติ๊กแนบ)']];
+let db={projects:{},current:''},canSave=true;
+try{const r=localStorage.getItem(KEY);if(r)db=JSON.parse(r)}catch(e){canSave=false;say('อ่านข้อมูลเดิมไม่ได้ จะไม่บันทึกทับ')}
+const cur=()=>db.projects[db.current];
+function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){say('บันทึกไม่สำเร็จ กดส่งออกเดี๋ยวนี้')}}
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+function download(name,text){const a=el('a','');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
+function render(){
+ $('proj').replaceChildren(...Object.keys(db.projects).map(n=>{const o=el('option',n);o.value=n;return o}));
+ $('proj').value=db.current;const p=cur();$('work').hidden=!p;
+ $('out').value=$('task').value=$('src').value=$('fname').value='';$('priv').checked=false;
+ if(!p)return;
+ $('fields').replaceChildren(...FIELDS.map(([k,t])=>{const l=el('label',t),a=document.createElement('textarea');a.id='f_'+k;a.value=p[k]||'';a.oninput=()=>{p[k]=a.value;$('out').value='';save()};l.append(a);return l}));
+ list();
+}
+function list(){
+ $('vers').replaceChildren(...cur().versions.map((v,i)=>{
+  const li=el('li',v.file+' · '+v.at+' ');
+  const d=el('button','ดาวน์โหลด');d.onclick=()=>download(v.file,v.code);
+  const b=el('button','ย้อนมาใช้ตัวนี้');b.onclick=()=>{addVersion(v.file,v.code);say('ตัวนี้เป็นตัวล่าสุดแล้ว ดาวน์โหลดไปวางทับไฟล์จริง')};
+  li.append(d,b);return li}).reverse());
+}
+function addVersion(file,code){
+ const p=cur();p.versions.push({file,code,at:new Date().toLocaleString('th-TH')});
+ const same=p.versions.filter(v=>v.file===file);if(same.length>5)p.versions.splice(p.versions.indexOf(same[0]),1);
+ save();list();$('out').value='';
+}
+function build(){
+ const p=cur();let t='โปรเจกต์: '+db.current+'\n\nกติกา:\n1. ทวนงาน บอกสิ่งที่จะไม่แตะและวิธีเช็ก แล้วรอฉันตอบว่าใช่\n2. ห้ามสร้างชื่อหรือของซ้ำ ห้ามลบของเดิมนอกงาน ถ้าข้อมูลไม่พอให้ถาม\n3. ห้ามใช้วิธีที่ลองแล้วพังซ้ำ\n4. ส่งโค้ดเต็มไฟล์ พร้อมสรุป: แก้อะไร / อยู่ส่วนไหน / พังแล้วจะเห็นอะไร\n5. ตอบภาษาไทย ฉันไม่รู้โค้ด';
+ for(const [k,n] of FIELDS)if(k!=='secret'&&p[k])t+='\n\n['+n+']\n'+p[k];
+ if($('priv').checked&&p.secret)t+='\n\n[ข้อมูลส่วนตัว]\n'+p.secret;
+ if($('code').checked){const last={};p.versions.forEach(v=>last[v.file]=v.code);for(const f in last)t+='\n\n[ไฟล์ '+f+']\n'+last[f]}
+ t+='\n\n[งานครั้งนี้]\n'+($('task').value||'(ยังไม่ระบุ ให้ถามฉัน)');
+ $('out').value=t;
+ say(/(sk-[\w-]{16,}|gh[pousr]_\w{20,}|AIza[\w-]{30,}|\b\d{13,16}\b|password\s*[:=]|รหัสผ่าน)/i.test(t)?'เตือน: มีข้อความคล้ายรหัสหรือเลขสำคัญ อ่านก่อนคัดลอก':'ข้อความพร้อม ยาว '+t.length+' ตัวอักษร');
+}
+$('add').onclick=()=>{const n=$('newname').value.trim();if(!n)return say('ใส่ชื่อก่อน');if(Object.hasOwn(db.projects,n)||n==='__proto__')return say('ใช้ชื่อนี้ไม่ได้ หรือมีแล้ว');db.projects[n]={versions:[]};db.current=n;$('newname').value='';save();render()};
+$('proj').onchange=()=>{db.current=$('proj').value;save();render()};
+$('make').onclick=build;
+['task','code','priv'].forEach(i=>$(i).addEventListener('input',()=>$('out').value=''));
+$('copy').onclick=async()=>{if(!$('out').value)return say('กด "ดูข้อความก่อนส่ง" ก่อน');try{await navigator.clipboard.writeText($('out').value);say('คัดลอกแล้ว ไปวางในแชท AI')}catch(e){$('out').select();say('คัดลอกอัตโนมัติไม่ได้ กดค้างที่กล่องแล้วคัดลอกเอง')}};
+$('keep').onclick=()=>{const f=$('fname').value.trim(),c=$('src').value;if(!f||!c.trim())return say('ใส่ชื่อไฟล์และโค้ดก่อน');addVersion(f,c);$('src').value='';say('เก็บแล้ว')};
+$('exp').onclick=()=>download('orchestrator-backup.json',JSON.stringify(db));
+$('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{
+ const d=JSON.parse(await file.text());const names=Object.keys(d.projects);
+ if(!names.every(n=>Array.isArray(d.projects[n].versions)))throw 0;
+ let added=0;for(const n of names){let m=n;while(Object.hasOwn(db.projects,m))m+=' (นำเข้า)';db.projects[m]=d.projects[n];db.current=m;added++}
+ save();render();say('นำเข้า '+added+' โปรเจกต์ ของเดิมไม่ถูกทับ')
+}catch(x){say('ไฟล์นี้ไม่ใช่ไฟล์สำรองที่ใช้ได้')}e.target.value=''};
+render();
+</script></body></html>
