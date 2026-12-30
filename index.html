@@ -13,7 +13,9 @@ button{font:inherit;padding:8px 14px;margin:8px 6px 0 0;border:0;border-radius:4
 li{margin-bottom:6px}
 </style></head><body><div id="msg" role="status"></div><main>
 <h1>Orchestrator</h1>
-<section><h2>โปรเจกต์</h2><select id="proj"></select>
+<section><h2>โปรเจกต์</h2><select id="proj" aria-label="เลือกโปรเจกต์"></select>
+<div id="manage"><label>สถานะของโปรเจกต์นี้<select id="status"><option>กำลังทำ</option><option>พักไว้</option><option>เสร็จแล้ว</option></select></label>
+<button id="del">ลบโปรเจกต์นี้</button></div>
 <input id="newname" placeholder="ชื่อโปรเจกต์ใหม่"><button id="add">สร้างโปรเจกต์</button></section>
 <div id="work">
 <section><h2>สมุดกลาง (บันทึกเองตอนพิมพ์)</h2><div id="fields"></div></section>
@@ -50,9 +52,12 @@ function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(d
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
 const okName=f=>/^[^\\/:*?"<>|]*[^\\/:*?"<>|.\s][^\\/:*?"<>|]*\.[A-Za-z0-9]{1,8}$/.test(f);
 function download(name,text){const a=el('a','');a.href=URL.createObjectURL(new Blob([text],{type:/\.html?$/i.test(name)?'text/html':'text/plain'}));a.download=name;a.click()}
+const ICON={'กำลังทำ':'🔨','พักไว้':'⏸️','เสร็จแล้ว':'✅'};
+const statusOf=p=>Object.hasOwn(ICON,p.status)?p.status:'กำลังทำ';
+const title=n=>{const s=statusOf(db.projects[n]);return ICON[s]+' '+n+' ('+s+')'};
 function render(){
- $('proj').replaceChildren(...Object.keys(db.projects).map(n=>{const o=el('option',n);o.value=n;return o}));
- $('proj').value=db.current;const p=cur();$('work').hidden=!p;
+ $('proj').replaceChildren(...Object.keys(db.projects).map(n=>{const o=el('option',title(n));o.value=n;return o}));
+ $('proj').value=db.current;const p=cur();$('work').hidden=$('manage').hidden=!p;if(p)$('status').value=statusOf(p);
  $('out').value=$('task').value=$('src').value=$('fname').value='';$('priv').checked=false;
  if(!p)return;
  $('fields').replaceChildren(...FIELDS.map(([k,t])=>{const l=el('label',t),a=document.createElement('textarea');a.id='f_'+k;a.value=p[k]||'';a.oninput=()=>{p[k]=a.value;$('out').value='';save()};l.append(a);return l}));
@@ -84,6 +89,8 @@ function build(){
 }
 $('add').onclick=()=>{const n=$('newname').value.trim();if(!n)return say('ใส่ชื่อก่อน');if(Object.hasOwn(db.projects,n)||n==='__proto__')return say('ใช้ชื่อนี้ไม่ได้ หรือมีแล้ว');db.projects[n]={versions:[]};db.current=n;$('newname').value='';save();render()};
 $('proj').onchange=()=>{db.current=$('proj').value;save();render()};
+$('status').onchange=()=>{cur().status=$('status').value;save();$('proj').selectedOptions[0].textContent=title(db.current);say('เปลี่ยนสถานะแล้ว')};
+$('del').onclick=()=>{const n=db.current;if(!confirm('ลบ "'+n+'" พร้อมโค้ดและบันทึกทั้งหมด? กู้คืนได้จากไฟล์สำรองเท่านั้น'))return;delete db.projects[n];db.current=Object.keys(db.projects)[0]||'';save();render();say('ลบ '+n+' แล้ว')};
 $('make').onclick=build;
 ['task','code','priv'].forEach(i=>$(i).addEventListener('input',()=>$('out').value=''));
 $('copy').onclick=async()=>{if(!$('out').value)return say('กด "ดูข้อความก่อนส่ง" ก่อน');try{await navigator.clipboard.writeText($('out').value);say('คัดลอกแล้ว ไปวางในแชท AI')}catch(e){$('out').select();say('คัดลอกอัตโนมัติไม่ได้ กดค้างที่กล่องแล้วคัดลอกเอง')}};
