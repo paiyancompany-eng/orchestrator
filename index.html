@@ -23,6 +23,15 @@ li{margin-bottom:6px}
 <label><input type="checkbox" id="priv">แนบข้อมูลส่วนตัว</label>
 <button id="make">ดูข้อความก่อนส่ง</button><button id="copy">คัดลอก</button>
 <textarea id="out" rows="8" readonly></textarea></section>
+<section><h2>รับคำตอบจาก AI</h2>
+<textarea id="ans" rows="5" placeholder="วางคำตอบทั้งหมดจาก AI"></textarea>
+<input id="onefile" placeholder="ถ้าวางมาแต่โค้ดล้วน ให้ใส่ชื่อไฟล์ตรงนี้">
+<label><input type="checkbox" id="risk">อ่านคำเตือนแล้ว ยอมรับ</label>
+<button id="recv">ตรวจและรับ</button><ul id="report"></ul>
+<div id="trial"><p><b>ตัวทดลอง</b> ดาวน์โหลดไปลองก่อน</p><div id="dl"></div>
+<input id="symptom" placeholder="ถ้าพัง: เกิดอะไรขึ้น"><button id="good">ใช้ได้</button><button id="bad">พัง</button></div>
+<button id="explain">คัดลอกคำถามให้ AI อธิบายและสอน</button>
+<h2>ประวัติการลอง</h2><ul id="log"></ul></section>
 <section><h2>โค้ดตัวที่ใช้ได้</h2>
 <p>ลองแล้วใช้ได้จริง ค่อยเก็บที่นี่</p>
 <input id="fname" placeholder="ชื่อไฟล์ เช่น index.html"><textarea id="src" rows="5" placeholder="วางโค้ดทั้งไฟล์"></textarea>
@@ -33,7 +42,7 @@ li{margin-bottom:6px}
 <button id="exp">ส่งออกทุกโปรเจกต์</button><label>นำเข้าไฟล์สำรอง<input type="file" id="imp" accept=".json"></label></section>
 </main><script>
 const KEY='orch1',$=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
-const FIELDS=[['goal','เป้าหมาย'],['now','ตอนนี้ถึงไหน'],['names','ทะเบียนชื่อ (ชื่อ = ทำอะไร)'],['issues','ปัญหาค้าง และวิธีที่ลองแล้ว'],['dont','สิ่งที่ห้ามทำ'],['words','พจนานุกรมของฉัน'],['secret','ข้อมูลส่วนตัว (ไม่ส่ง ถ้าไม่ติ๊กแนบ)']];
+const FIELDS=[['goal','เป้าหมาย'],['now','ตอนนี้ถึงไหน'],['names','ทะเบียนชื่อ (ชื่อ = ทำอะไร)'],['issues','ปัญหาค้าง และวิธีที่ลองแล้ว'],['dont','สิ่งที่ห้ามทำ'],['words','พจนานุกรมของฉัน'],['modules','บัตรโมดูล (ชื่อ / ทำอะไร / รับ / ส่ง / พึ่งใคร)'],['secret','ข้อมูลส่วนตัว (ไม่ส่ง ถ้าไม่ติ๊กแนบ)']];
 let db={projects:{},current:''},canSave=true;
 try{const r=localStorage.getItem(KEY);if(r)db=JSON.parse(r)}catch(e){canSave=false;say('อ่านข้อมูลเดิมไม่ได้ จะไม่บันทึกทับ')}
 const cur=()=>db.projects[db.current];
@@ -46,7 +55,8 @@ function render(){
  $('out').value=$('task').value=$('src').value=$('fname').value='';$('priv').checked=false;
  if(!p)return;
  $('fields').replaceChildren(...FIELDS.map(([k,t])=>{const l=el('label',t),a=document.createElement('textarea');a.id='f_'+k;a.value=p[k]||'';a.oninput=()=>{p[k]=a.value;$('out').value='';save()};l.append(a);return l}));
- list();
+ $('ans').value=$('symptom').value='';$('report').replaceChildren();$('risk').checked=false;
+ list();trial();
 }
 function list(){
  $('vers').replaceChildren(...cur().versions.map((v,i)=>{
@@ -58,10 +68,12 @@ function list(){
 function addVersion(file,code){
  const p=cur();p.versions.push({file,code,at:new Date().toLocaleString('th-TH')});
  const same=p.versions.filter(v=>v.file===file);if(same.length>5)p.versions.splice(p.versions.indexOf(same[0]),1);
- save();list();$('out').value='';
+ p.rev=(p.rev||0)+1;save();list();$('out').value='';
 }
 function build(){
- const p=cur();let t='โปรเจกต์: '+db.current+'\n\nกติกา:\n1. ทวนงาน บอกสิ่งที่จะไม่แตะและวิธีเช็ก แล้วรอฉันตอบว่าใช่\n2. ห้ามสร้างชื่อหรือของซ้ำ ห้ามลบของเดิมนอกงาน ถ้าข้อมูลไม่พอให้ถาม\n3. ห้ามใช้วิธีที่ลองแล้วพังซ้ำ\n4. ส่งโค้ดเต็มไฟล์ พร้อมสรุป: แก้อะไร / อยู่ส่วนไหน / พังแล้วจะเห็นอะไร\n5. ตอบภาษาไทย ฉันไม่รู้โค้ด';
+ const p=cur();let t='โปรเจกต์: '+db.current+'\n\nกติกา:\n1. ทวนงาน บอกสิ่งที่จะไม่แตะและวิธีเช็ก แล้วรอฉันตอบว่าใช่\n2. ห้ามสร้างชื่อหรือของซ้ำ ห้ามลบของเดิมนอกงาน ถ้าข้อมูลไม่พอให้ถาม\n3. ห้ามใช้วิธีที่ลองแล้วพังซ้ำ\n4. ส่งโค้ดเต็มไฟล์ พร้อมสรุป: แก้อะไร / อยู่ส่วนไหน / พังแล้วจะเห็นอะไร\n5. ตอบภาษาไทย ฉันไม่รู้โค้ด สอนศัพท์ใหม่ไม่เกิน 2 คำ\n6. ตอนส่งโค้ด ให้มีบรรทัด "โปรเจกต์: '+db.current+'" และ "ฐาน: '+(p.rev||0)+'" และก่อนทุกกล่องโค้ดให้มีบรรทัด "ไฟล์: ชื่อไฟล์"';
+ if(p.log&&p.log.length)t+='\n\n[ประวัติการลอง]\n'+p.log.slice(-6).map(x=>x.result+': '+x.summary+(x.symptom?' | อาการ: '+x.symptom:'')).join('\n');
+ if(fails(p)>=2)t+='\n\n[หยุดเดา] พังติดกัน '+fails(p)+' ครั้ง ห้ามใช้แนวเดิม ให้ขอหลักฐาน (ข้อความ error หรือภาพ) ก่อนแก้'
  for(const [k,n] of FIELDS)if(k!=='secret'&&p[k])t+='\n\n['+n+']\n'+p[k];
  if($('priv').checked&&p.secret)t+='\n\n[ข้อมูลส่วนตัว]\n'+p.secret;
  if($('code').checked){const last={};p.versions.forEach(v=>last[v.file]=v.code);for(const f in last)t+='\n\n[ไฟล์ '+f+']\n'+last[f]}
@@ -82,5 +94,58 @@ $('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{
  let added=0;for(const n of names){let m=n;while(Object.hasOwn(db.projects,m))m+=' (นำเข้า)';db.projects[m]=d.projects[n];db.current=m;added++}
  save();render();say('นำเข้า '+added+' โปรเจกต์ ของเดิมไม่ถูกทับ')
 }catch(x){say('ไฟล์นี้ไม่ใช่ไฟล์สำรองที่ใช้ได้')}e.target.value=''};
+const fails=p=>{let n=0;for(const x of [...(p.log||[])].reverse()){if(x.result!=='พัง')break;n++}return n};
+const latest=(p,f)=>[...p.versions].reverse().find(v=>v.file===f);
+function names(f,c){const r=/\.py$/i.test(f)?/^[ \t]*(?:def|class)\s+(\w+)/gm:/\.ps1$/i.test(f)?/^\s*function\s+([\w-]+)/gim:/\.(html?|[jt]sx?)$/i.test(f)?/\bfunction\s+([\w$]+)|\bid="([^"$]+)"/g:null;
+ return r&&[...c.matchAll(r)].map(m=>m[1]||'#'+m[2])}
+function syntax(f,c){try{if(/\.json$/i.test(f))JSON.parse(c);
+ const js=/\.js$/i.test(f)&&!/^\s*(import|export)\b/m.test(c)?[c]:/\.html?$/i.test(f)?[...c.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(m=>m[1]):[];
+ js.forEach(x=>new Function(x));return ''}catch(e){return e.name==='EvalError'?'':e.message}}
+function parse(t){const out=[],re=/```[^\n]*\n([\s\S]*?)\n```/g;let m,from=0;
+ while((m=re.exec(t))){const h=[...t.slice(from,m.index).matchAll(/ไฟล์\s*:\s*[`*]*([^\s`*]+)/g)].pop();out.push({file:h?h[1]:'',code:m[1]});from=re.lastIndex}
+ return out}
+function check(p,t){const stop=[],warn=[];let files=parse(t);const one=$('onefile').value.trim();
+ if(!files.length&&one&&!t.includes('```'))files=[{file:one,code:t}];
+ if((t.match(/^\s*```/gm)||[]).length%2)stop.push('คำตอบถูกตัดกลางทาง พิมพ์ "ต่อ" ให้ AI แล้วขอไฟล์เต็มใหม่');
+ if(!files.length)stop.push('ไม่พบกล่องโค้ด');
+ if(one&&files.length===1&&!files[0].file)files[0].file=one;
+ const pj=t.match(/^[*\s]*โปรเจกต์\s*:\s*(.+?)[*\s]*$/m),base=t.match(/ฐาน\s*:\s*(\d+)/);
+ if(pj&&pj[1]!==db.current)stop.push('เป็นโค้ดของโปรเจกต์ '+pj[1]);if(!pj)warn.push('AI ไม่ได้บอกชื่อโปรเจกต์');
+ if(base&&+base[1]!==(p.rev||0))stop.push('เขียนจากโค้ดเวอร์ชันเก่า กดส่งต่อใหม่');if(!base)warn.push('AI ไม่ได้บอกเวอร์ชันฐาน');
+ const seen=new Set();
+ for(const {file,code} of files){
+  if(!file){stop.push('มีกล่องโค้ดที่ไม่บอกชื่อไฟล์');continue}
+  if(seen.has(file))stop.push('ไฟล์ '+file+' ซ้ำในคำตอบเดียว');seen.add(file);
+  if(/(\/\/|#|<!--|\/\*)\s*(\.\.\.|…|โค้ดเดิม|ส่วนเดิม|rest of|existing code)/i.test(code))stop.push(file+': ไม่ใช่ไฟล์เต็ม มีการละโค้ดไว้');
+  const err=syntax(file,code);if(err)warn.push(file+': รูปแบบโค้ดอาจผิด ('+err+')');
+  if((p.log||[]).some(x=>x.result==='พัง'&&x.files.some(f=>f.file===file&&f.code===code)))stop.push(file+': เหมือนตัวที่เคยพังทุกตัวอักษร (วนลูป)');
+  const now=names(file,code),old=latest(p,file);
+  if(!now){warn.push(file+': ภาษานี้ยังไม่ได้ตรวจชื่อ');continue}
+  const before=old?names(file,old.code):[];
+  const dup=[...new Set(now.filter((n,i)=>now.indexOf(n)!==i&&before.filter(x=>x===n).length<now.filter(x=>x===n).length))];
+  if(dup.length)warn.push(file+': ชื่อซ้ำ '+dup.join(', '));
+  const lost=before.filter(n=>!now.includes(n));if(lost.length)warn.push(file+': ของเดิมหายไป '+[...new Set(lost)].join(', '));
+ }
+ return {stop,warn,files}}
+function trial(){const c=cur().cand;$('trial').hidden=!c;
+ $('dl').replaceChildren(...(c?c.files:[]).map(f=>{const b=el('button','ดาวน์โหลด '+f.file);b.onclick=()=>download(f.file,f.code);return b}));
+ $('log').replaceChildren(...(cur().log||[]).slice().reverse().map(x=>el('li',x.at+' · '+x.result+' · '+x.files.map(f=>f.file).join(', ')+' · '+x.summary+(x.symptom?' · อาการ: '+x.symptom:''))))}
+const report=a=>$('report').replaceChildren(...a.map(x=>el('li',x)));
+$('recv').onclick=()=>{const p=cur(),t=$('ans').value.replace(/\r/g,'');if(p.cand)return say('ยังมีตัวทดลองค้าง กด ใช้ได้ หรือ พัง ก่อน');
+ const r=check(p,t);report([...r.stop.map(x=>'⛔ '+x),...r.warn.map(x=>'⚠️ '+x)]);
+ if(r.stop.length)return say('ไม่รับ ดูเหตุผลด้านล่าง');
+ if(r.warn.length&&!$('risk').checked)return say('มีคำเตือน ถ้าจะรับให้ติ๊ก ยอมรับ แล้วกดอีกครั้ง');
+ const sum=(t.match(/แก้อะไร.*$/m)||[$('task').value||'ไม่มีสรุป'])[0].slice(0,200);
+ p.cand={files:r.files,summary:sum,base:p.rev||0};$('ans').value='';$('risk').checked=false;save();trial();say('รับเป็นตัวทดลองแล้ว ยังไม่ทับตัวจริง')};
+function result(res){const p=cur(),c=p.cand,sym=$('symptom').value.trim();if(!c)return;
+ if(res==='พัง'&&!sym)return say('พิมพ์ก่อนว่าพังยังไง');
+ (p.log=p.log||[]).push({at:new Date().toLocaleString('th-TH'),result:res,summary:c.summary,symptom:res==='พัง'?sym:'',files:res==='พัง'?c.files:c.files.map(f=>({file:f.file,code:''}))});
+ p.log=p.log.slice(-20);p.cand=null;if(res==='ใช้ได้')c.files.forEach(f=>addVersion(f.file,f.code));
+ $('symptom').value='';$('out').value='';save();trial();say(res==='พัง'?(fails(p)>=2?'พังติดกัน '+fails(p)+' ครั้ง กดส่งต่อ แอปจะสั่งให้หยุดเดา':'จดแล้ว ตัวจริงยังเหมือนเดิม'):'เก็บเป็นตัวจริงแล้ว')}
+$('good').onclick=()=>result('ใช้ได้');$('bad').onclick=()=>result('พัง');
+$('explain').onclick=async()=>{const p=cur(),last={};p.versions.forEach(v=>last[v.file]=v.code);if(p.cand)p.cand.files.forEach(f=>last[f.file]=f.code);
+ if(!Object.keys(last).length)return say('ยังไม่มีโค้ดให้อธิบาย');
+ const q='อธิบายโค้ดนี้เป็นภาษาคน ทีละส่วน ว่าทำอะไร พังแล้วจะเห็นอะไร สอนศัพท์ 2 คำ ห้ามแก้โค้ด'+Object.entries(last).map(([f,c])=>'\n\n[ไฟล์ '+f+']\n'+c).join('');
+ $('out').value=q;try{await navigator.clipboard.writeText(q);say('คัดลอกคำถามแล้ว')}catch(e){say('คัดลอกจากกล่องข้อความก่อนส่งด้านบน')}};
 render();
 </script></body></html>
