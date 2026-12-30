@@ -28,7 +28,7 @@ li{margin-bottom:6px}
 <input id="onefile" placeholder="ถ้าวางมาแต่โค้ดล้วน ให้ใส่ชื่อไฟล์ตรงนี้">
 <label><input type="checkbox" id="risk">อ่านคำเตือนแล้ว ยอมรับ</label>
 <button id="recv">ตรวจและรับ</button><ul id="report"></ul>
-<div id="trial"><p><b>ตัวทดลอง</b> ดาวน์โหลดไปลองก่อน</p><div id="dl"></div>
+<div id="trial"><p><b>ตัวทดลอง</b> ดาวน์โหลดไปลองก่อน</p><div id="dl"></div><iframe id="view" sandbox="allow-scripts" title="ลองเล่น" hidden style="width:100%;height:420px;background:#fff;border:1px solid var(--line)"></iframe><br><button id="drop">ทิ้งตัวทดลอง (ไม่จดว่าพัง)</button><br>
 <input id="symptom" placeholder="ถ้าพัง: เกิดอะไรขึ้น"><button id="good">ใช้ได้</button><button id="bad">พัง</button></div>
 <button id="explain">คัดลอกคำถามให้ AI อธิบายและสอน</button>
 <h2>ประวัติการลอง</h2><ul id="log"></ul></section>
@@ -48,7 +48,8 @@ try{const r=localStorage.getItem(KEY);if(r)db=JSON.parse(r)}catch(e){canSave=fal
 const cur=()=>db.projects[db.current];
 function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){say('บันทึกไม่สำเร็จ กดส่งออกเดี๋ยวนี้')}}
 function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
-function download(name,text){const a=el('a','');a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
+const okName=f=>/^[^\\/:*?"<>|]*[^\\/:*?"<>|.\s][^\\/:*?"<>|]*\.[A-Za-z0-9]{1,8}$/.test(f);
+function download(name,text){const a=el('a','');a.href=URL.createObjectURL(new Blob([text],{type:/\.html?$/i.test(name)?'text/html':'text/plain'}));a.download=name;a.click()}
 function render(){
  $('proj').replaceChildren(...Object.keys(db.projects).map(n=>{const o=el('option',n);o.value=n;return o}));
  $('proj').value=db.current;const p=cur();$('work').hidden=!p;
@@ -86,7 +87,7 @@ $('proj').onchange=()=>{db.current=$('proj').value;save();render()};
 $('make').onclick=build;
 ['task','code','priv'].forEach(i=>$(i).addEventListener('input',()=>$('out').value=''));
 $('copy').onclick=async()=>{if(!$('out').value)return say('กด "ดูข้อความก่อนส่ง" ก่อน');try{await navigator.clipboard.writeText($('out').value);say('คัดลอกแล้ว ไปวางในแชท AI')}catch(e){$('out').select();say('คัดลอกอัตโนมัติไม่ได้ กดค้างที่กล่องแล้วคัดลอกเอง')}};
-$('keep').onclick=()=>{const f=$('fname').value.trim(),c=$('src').value;if(!f||!c.trim())return say('ใส่ชื่อไฟล์และโค้ดก่อน');addVersion(f,c);$('src').value='';say('เก็บแล้ว')};
+$('keep').onclick=()=>{const f=$('fname').value.trim(),c=$('src').value;if(!okName(f)||!c.trim())return say('ใส่ชื่อไฟล์ให้ถูก เช่น cat.html และใส่โค้ดก่อน');addVersion(f,c);$('src').value='';say('เก็บแล้ว')};
 $('exp').onclick=()=>download('orchestrator-backup.json',JSON.stringify(db));
 $('imp').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{
  const d=JSON.parse(await file.text());const names=Object.keys(d.projects);
@@ -114,7 +115,7 @@ function check(p,t){const stop=[],warn=[];let files=parse(t);const one=$('onefil
  if(base&&+base[1]!==(p.rev||0))stop.push('เขียนจากโค้ดเวอร์ชันเก่า กดส่งต่อใหม่');if(!base)warn.push('AI ไม่ได้บอกเวอร์ชันฐาน');
  const seen=new Set();
  for(const {file,code} of files){
-  if(!file){stop.push('มีกล่องโค้ดที่ไม่บอกชื่อไฟล์');continue}
+  if(!okName(file)){stop.push('ชื่อไฟล์ไม่ถูกต้องหรือไม่มี ต้องเป็นแบบ cat.html');continue}
   if(seen.has(file))stop.push('ไฟล์ '+file+' ซ้ำในคำตอบเดียว');seen.add(file);
   if(/(\/\/|#|<!--|\/\*)\s*(\.\.\.|…|โค้ดเดิม|ส่วนเดิม|rest of|existing code)/i.test(code))stop.push(file+': ไม่ใช่ไฟล์เต็ม มีการละโค้ดไว้');
   const err=syntax(file,code);if(err)warn.push(file+': รูปแบบโค้ดอาจผิด ('+err+')');
@@ -127,8 +128,8 @@ function check(p,t){const stop=[],warn=[];let files=parse(t);const one=$('onefil
   const lost=before.filter(n=>!now.includes(n));if(lost.length)warn.push(file+': ของเดิมหายไป '+[...new Set(lost)].join(', '));
  }
  return {stop,warn,files}}
-function trial(){const c=cur().cand;$('trial').hidden=!c;
- $('dl').replaceChildren(...(c?c.files:[]).map(f=>{const b=el('button','ดาวน์โหลด '+f.file);b.onclick=()=>download(f.file,f.code);return b}));
+function trial(){const c=cur().cand;$('trial').hidden=!c;$('view').hidden=true;$('view').srcdoc='';
+ $('dl').replaceChildren(...(c?c.files:[]).map(f=>{const b=el('button','ดาวน์โหลด '+f.file);b.onclick=()=>download(f.file,f.code);return b}),...(c?c.files:[]).filter(f=>/\.html?$/i.test(f.file)).map(f=>{const b=el('button','ลองเล่น '+f.file);b.onclick=()=>{$('view').srcdoc=f.code;$('view').hidden=false};return b}));
  $('log').replaceChildren(...(cur().log||[]).slice().reverse().map(x=>el('li',x.at+' · '+x.result+' · '+x.files.map(f=>f.file).join(', ')+' · '+x.summary+(x.symptom?' · อาการ: '+x.symptom:''))))}
 const report=a=>$('report').replaceChildren(...a.map(x=>el('li',x)));
 $('recv').onclick=()=>{const p=cur(),t=$('ans').value.replace(/\r/g,'');if(p.cand)return say('ยังมีตัวทดลองค้าง กด ใช้ได้ หรือ พัง ก่อน');
@@ -142,6 +143,7 @@ function result(res){const p=cur(),c=p.cand,sym=$('symptom').value.trim();if(!c)
  (p.log=p.log||[]).push({at:new Date().toLocaleString('th-TH'),result:res,summary:c.summary,symptom:res==='พัง'?sym:'',files:res==='พัง'?c.files:c.files.map(f=>({file:f.file,code:''}))});
  p.log=p.log.slice(-20);p.cand=null;if(res==='ใช้ได้')c.files.forEach(f=>addVersion(f.file,f.code));
  $('symptom').value='';$('out').value='';save();trial();say(res==='พัง'?(fails(p)>=2?'พังติดกัน '+fails(p)+' ครั้ง กดส่งต่อ แอปจะสั่งให้หยุดเดา':'จดแล้ว ตัวจริงยังเหมือนเดิม'):'เก็บเป็นตัวจริงแล้ว')}
+$('drop').onclick=()=>{cur().cand=null;save();trial();say('ทิ้งแล้ว ตัวจริงเหมือนเดิม')};
 $('good').onclick=()=>result('ใช้ได้');$('bad').onclick=()=>result('พัง');
 $('explain').onclick=async()=>{const p=cur(),last={};p.versions.forEach(v=>last[v.file]=v.code);if(p.cand)p.cand.files.forEach(f=>last[f.file]=f.code);
  if(!Object.keys(last).length)return say('ยังไม่มีโค้ดให้อธิบาย');
